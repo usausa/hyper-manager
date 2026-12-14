@@ -1,20 +1,14 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
-    <AspireUseCliBundle>true</AspireUseCliBundle>
     <UserSecretsId>3f6d1c52-8a47-4e0b-9d2f-6b1e7c9a4d18</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Transitive pin: GHSA-qhrr-8q5h-9q3h -->
-    <PackageReference Include="MessagePack" Version="2.5.307" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\HyperManager.Agent\HyperManager.Agent.csproj" />
-    <ProjectReference Include="..\HyperManager.Host\HyperManager.Host.csproj" />
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
   </ItemGroup>
 
 </Project>
