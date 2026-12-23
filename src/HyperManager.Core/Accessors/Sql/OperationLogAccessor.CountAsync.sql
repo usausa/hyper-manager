@@ -4,6 +4,6 @@ FROM
     OperationLog
 WHERE
     1 = 1
-/*% if (keyword != null) { */
+/*% if (IsNotNull(keyword)) { */
     AND (HostName LIKE /*@ keyword */'' ESCAPE '\' OR VmName LIKE /*@ keyword */'' ESCAPE '\')
 /*% } */
