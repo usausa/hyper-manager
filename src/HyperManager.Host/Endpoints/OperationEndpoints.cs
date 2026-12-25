@@ -95,6 +95,11 @@ public static class OperationEndpoints
         [Range(0, Int32.MaxValue)] int page = 0,
         [Range(1, 100)] int size = 20)
     {
+        if ((long)page * size > Int32.MaxValue)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["page"] = ["The requested page is out of range."] });
+        }
+
         var result = await operationService.QueryHistoryPageAsync(keyword, page, size, cancellationToken);
         return TypedResults.Ok(new OperationListResponse
         {

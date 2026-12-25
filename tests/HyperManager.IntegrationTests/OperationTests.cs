@@ -79,6 +79,19 @@ public sealed class OperationTests : IClassFixture<TestApplicationFactory>
         Assert.False((bool?)item["success"]);
     }
 
+    [Theory]
+    [InlineData(21474836, 100, System.Net.HttpStatusCode.OK)]
+    [InlineData(21474837, 100, System.Net.HttpStatusCode.BadRequest)]
+    [InlineData(Int32.MaxValue, 20, System.Net.HttpStatusCode.BadRequest)]
+    public async Task HistoryValidatesOffset(int page, int size, System.Net.HttpStatusCode expected)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var client = factory.CreateClient();
+        await TestApplicationFactory.LoginAsync(client, token);
+        using var response = await client.GetAsync(new Uri($"/api/operations?page={page}&size={size}", UriKind.Relative), token);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task ExportReturnsCsv()
     {

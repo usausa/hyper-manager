@@ -81,9 +81,13 @@ public sealed class OperationService
 
     public async ValueTask<PagedResult<OperationLogEntity>> QueryHistoryPageAsync(string? keyword, int page, int size, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(page);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        var offset = (long)page * size;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, Int32.MaxValue);
         var pattern = dialect.Match(keyword);
         var total = await operationLogAccessor.CountAsync(pattern, cancellationToken);
-        var items = await operationLogAccessor.QueryPageAsync(pattern, size, page * size, cancellationToken);
+        var items = await operationLogAccessor.QueryPageAsync(pattern, size, (int)offset, cancellationToken);
         return new PagedResult<OperationLogEntity>(total, page, size, items);
     }
 
