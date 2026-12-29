@@ -1,6 +1,13 @@
-INSERT INTO Account
-    (Name, Password, Role, CreatedAt)
-VALUES
-    (/*@ name */'', /*@ password */NULL, /*@ role */'', /*@ createdAt */'')
+INSERT INTO Account (
+    Name,
+    Password,
+    Role,
+    CreatedAt
+) VALUES (
+    /*@ name */'',
+    /*@ password */NULL,
+    /*@ role */'',
+    /*@ createdAt */''
+)
 RETURNING
     Id
