@@ -30,11 +30,19 @@ public sealed class HyperVService : IHyperVService
 
     private readonly TimeSpan jobPollInterval;
 
+    private readonly ICimSessionFactory sessions;
+
     public HyperVService(
         ILogger<HyperVService> log,
         TimeProvider timeProvider,
         HyperVSetting setting)
+        : this(log, timeProvider, setting, new CimSessionFactory())
     {
+    }
+
+    internal HyperVService(ILogger<HyperVService> log, TimeProvider timeProvider, HyperVSetting setting, ICimSessionFactory sessions)
+    {
+        this.sessions = sessions;
         this.log = log;
         this.timeProvider = timeProvider;
         jobTimeout = TimeSpan.FromSeconds(setting.JobTimeoutSeconds);
@@ -50,13 +58,13 @@ public sealed class HyperVService : IHyperVService
     public ValueTask CheckAsync(CancellationToken cancellationToken = default) =>
         new(Task.Run(() => CheckManagementService(cancellationToken), cancellationToken));
 
-    private static void CheckManagementService(CancellationToken cancellationToken)
+    private void CheckManagementService(CancellationToken cancellationToken)
     {
         const string query = $"SELECT Name FROM {CimConstants.ManagementServiceClass}";
 
         try
         {
-            using var session = CimSession.Create(null);
+            using var session = sessions.Create();
             foreach (var instance in session.QueryInstances(CimConstants.VirtualizationNamespace, CimConstants.Dialect, query))
             {
                 using (instance)
@@ -81,13 +89,13 @@ public sealed class HyperVService : IHyperVService
     public ValueTask<IReadOnlyList<VmInfo>> GetVirtualMachinesAsync(CancellationToken cancellationToken = default) =>
         new(Task.Run<IReadOnlyList<VmInfo>>(() => QueryVirtualMachines(cancellationToken), cancellationToken));
 
-    private static List<VmInfo> QueryVirtualMachines(CancellationToken cancellationToken)
+    private List<VmInfo> QueryVirtualMachines(CancellationToken cancellationToken)
     {
         const string query = $"SELECT Name, ElementName, EnabledState, ProcessorLoad, MemoryUsage, UpTime, Version FROM {CimConstants.SummaryInformationClass}";
 
         try
         {
-            using var session = CimSession.Create(null);
+            using var session = sessions.Create();
 
             var result = new List<VmInfo>();
             foreach (var instance in session.QueryInstances(CimConstants.VirtualizationNamespace, CimConstants.Dialect, query))
@@ -152,7 +160,7 @@ public sealed class HyperVService : IHyperVService
     {
         try
         {
-            using var session = CimSession.Create(null);
+            using var session = sessions.Create();
 
             var cpu = QueryCpuPercent(session, cancellationToken);
             var (totalMb, usedMb) = QueryMemory(session, cancellationToken);
@@ -166,7 +174,7 @@ public sealed class HyperVService : IHyperVService
         }
     }
 
-    private double QueryCpuPercent(CimSession session, CancellationToken cancellationToken)
+    private double QueryCpuPercent(ICimSession session, CancellationToken cancellationToken)
     {
         // Prefer the Hyper-V hypervisor logical-processor counter (most accurate on a Hyper-V host).
         const string hyperVQuery = $"SELECT PercentTotalRunTime FROM {CimConstants.HyperVLogicalProcessorPerfClass} WHERE Name = '_Total'";
@@ -192,10 +200,10 @@ public sealed class HyperVService : IHyperVService
             return load.Value;
         }
 
-        return 0d;
+        throw new HyperVException("CPU 使用率を取得できませんでした");
     }
 
-    private static (long TotalMb, long UsedMb) QueryMemory(CimSession session, CancellationToken cancellationToken)
+    private static (long TotalMb, long UsedMb) QueryMemory(ICimSession session, CancellationToken cancellationToken)
     {
         const string query = $"SELECT TotalVisibleMemorySize, FreePhysicalMemory FROM {CimConstants.OperatingSystemClass}";
 
@@ -205,18 +213,20 @@ public sealed class HyperVService : IHyperVService
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var totalKb = GetNullableValue<ulong>(instance, "TotalVisibleMemorySize") ?? 0;
-                var freeKb = GetNullableValue<ulong>(instance, "FreePhysicalMemory") ?? 0;
+                var totalKb = GetNullableValue<ulong>(instance, "TotalVisibleMemorySize")
+                    ?? throw new HyperVException("総メモリ容量を取得できませんでした");
+                var freeKb = GetNullableValue<ulong>(instance, "FreePhysicalMemory")
+                    ?? throw new HyperVException("空きメモリ容量を取得できませんでした");
                 var usedKb = totalKb > freeKb ? totalKb - freeKb : 0;
 
                 return ((long)(totalKb / 1024), (long)(usedKb / 1024));
             }
         }
 
-        return (0, 0);
+        throw new HyperVException("メモリ情報を取得できませんでした");
     }
 
-    private static List<DiskInfo> QueryDisks(CimSession session, CancellationToken cancellationToken)
+    private static List<DiskInfo> QueryDisks(ICimSession session, CancellationToken cancellationToken)
     {
         // DriveType = 3 selects local fixed disks only.
         const string query = $"SELECT DeviceID, Size, FreeSpace FROM {CimConstants.LogicalDiskClass} WHERE DriveType = 3";
@@ -244,7 +254,7 @@ public sealed class HyperVService : IHyperVService
         return disks;
     }
 
-    private T? TryQueryScalar<T>(CimSession session, string query, string propertyName, CancellationToken cancellationToken)
+    private T? TryQueryScalar<T>(ICimSession session, string query, string propertyName, CancellationToken cancellationToken)
         where T : struct
     {
         try
@@ -293,18 +303,16 @@ public sealed class HyperVService : IHyperVService
     {
         try
         {
-            using var session = CimSession.Create(null);
+            using var session = sessions.Create();
             using var vm = FindComputerSystem(session, id);
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            using var parameters = new CimMethodParametersCollection
-            {
-                CimMethodParameter.Create("RequestedState", requestedState, CimType.UInt16, CimFlags.In)
-            };
+            using var parameters = new CimMethodParametersCollection();
+            parameters.Add(CimMethodParameter.Create("RequestedState", requestedState, CimType.UInt16, CimFlags.In));
 
             using var result = session.InvokeMethod(CimConstants.VirtualizationNamespace, vm, "RequestStateChange", parameters);
-            var returnValue = Convert.ToUInt32(result.ReturnValue.Value, CultureInfo.InvariantCulture);
+            var returnValue = result.ReturnValue;
             if (returnValue == ReturnValueCompleted)
             {
                 return;
@@ -316,13 +324,12 @@ public sealed class HyperVService : IHyperVService
             }
 
             // The state change continues as an asynchronous job.
-            if (result.OutParameters["Job"]?.Value is CimInstance job)
+            if (result.Job is null)
             {
-                using (job)
-                {
-                    await WaitForJobAsync(session, job, cancellationToken);
-                }
+                throw new HyperVException("非同期操作のジョブ参照を取得できませんでした");
             }
+
+            await WaitForJobAsync(session, result.Job, cancellationToken);
         }
         catch (CimException ex)
         {
@@ -330,7 +337,7 @@ public sealed class HyperVService : IHyperVService
         }
     }
 
-    private async ValueTask WaitForJobAsync(CimSession session, CimInstance jobReference, CancellationToken cancellationToken)
+    private async ValueTask WaitForJobAsync(ICimSession session, CimInstance jobReference, CancellationToken cancellationToken)
     {
         var start = timeProvider.GetTimestamp();
         while (true)
@@ -364,11 +371,11 @@ public sealed class HyperVService : IHyperVService
         }
     }
 
-    private static void ShutdownGuest(string id, bool force, CancellationToken cancellationToken)
+    private void ShutdownGuest(string id, bool force, CancellationToken cancellationToken)
     {
         try
         {
-            using var session = CimSession.Create(null);
+            using var session = sessions.Create();
             using var vm = FindComputerSystem(session, id);
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -376,14 +383,12 @@ public sealed class HyperVService : IHyperVService
             using var shutdownComponent = FindShutdownComponent(session, vm)
                 ?? throw new HyperVException("シャットダウン コンポーネントが見つかりません (統合サービスが無効の可能性があります)");
 
-            using var parameters = new CimMethodParametersCollection
-            {
-                CimMethodParameter.Create("Force", force, CimType.Boolean, CimFlags.In),
-                CimMethodParameter.Create("Reason", ShutdownReason, CimType.String, CimFlags.In)
-            };
+            using var parameters = new CimMethodParametersCollection();
+            parameters.Add(CimMethodParameter.Create("Force", force, CimType.Boolean, CimFlags.In));
+            parameters.Add(CimMethodParameter.Create("Reason", ShutdownReason, CimType.String, CimFlags.In));
 
             using var result = session.InvokeMethod(CimConstants.VirtualizationNamespace, shutdownComponent, "InitiateShutdown", parameters);
-            var returnValue = Convert.ToUInt32(result.ReturnValue.Value, CultureInfo.InvariantCulture);
+            var returnValue = result.ReturnValue;
             if (returnValue is not (ReturnValueCompleted or ReturnValueJobStarted))
             {
                 throw new HyperVException($"シャットダウンに失敗しました: {DescribeReturnValue(returnValue)} (戻り値={returnValue})");
@@ -395,7 +400,7 @@ public sealed class HyperVService : IHyperVService
         }
     }
 
-    private static CimInstance FindComputerSystem(CimSession session, string id)
+    private static CimInstance FindComputerSystem(ICimSession session, string id)
     {
         // The VM id is the GUID in Msvm_ComputerSystem.Name. Normalizing it also keeps the WQL literal safe.
         if (!Guid.TryParse(id, out var guid))
@@ -412,7 +417,7 @@ public sealed class HyperVService : IHyperVService
         throw new VmNotFoundException($"仮想マシンが見つかりません: {id}");
     }
 
-    private static CimInstance? FindShutdownComponent(CimSession session, CimInstance vm)
+    private static CimInstance? FindShutdownComponent(ICimSession session, CimInstance vm)
     {
         foreach (var instance in session.EnumerateAssociatedInstances(
             CimConstants.VirtualizationNamespace,

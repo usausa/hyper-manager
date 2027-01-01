@@ -14,7 +14,7 @@ public sealed class OperationListEntry
 {
     public long Id { get; set; }
 
-    public DateTime ExecutedAt { get; set; }
+    public DateTimeOffset ExecutedAt { get; set; }
 
     public string UserId { get; set; } = default!;
 
@@ -55,8 +55,8 @@ public static partial class OperationMapper
 [CsvRecordMap(typeof(OperationLogEntity))]
 public sealed partial class OperationLogCsvMap
 {
-    [CsvFormat("MM/dd/yyyy HH:mm:ss")]
-    public DateTime ExecutedAt { get; set; }
+    [CsvFormat("yyyy/MM/dd HH:mm:ss")]
+    public DateTimeOffset ExecutedAt { get; set; }
 }
 
 //--------------------------------------------------------------------------------
@@ -95,11 +95,6 @@ public static class OperationEndpoints
         [Range(0, Int32.MaxValue)] int page = 0,
         [Range(1, 100)] int size = 20)
     {
-        if ((long)page * size > Int32.MaxValue)
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["page"] = ["The requested page is out of range."] });
-        }
-
         var result = await operationService.QueryHistoryPageAsync(keyword, page, size, cancellationToken);
         return TypedResults.Ok(new OperationListResponse
         {

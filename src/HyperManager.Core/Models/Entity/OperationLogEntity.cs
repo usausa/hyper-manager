@@ -4,7 +4,7 @@ public sealed class OperationLogEntity
 {
     public long Id { get; set; }
 
-    public DateTime ExecutedAt { get; set; }
+    public DateTimeOffset ExecutedAt { get; set; }
 
     public string UserId { get; set; } = default!;
 

@@ -181,6 +181,7 @@ Agent も同じ `Kestrel` の設定で HTTPS にできます。その場合は H
 | 🖥️ | WARN | `Host query failed. host=[...], url=[...], message=[...]` | ホストの状態を取得できなかった |
 | 🖥️ | INFO | `VM operation succeeded. user=[...], host=[...], vm=[...], operation=[...]` | 操作が成功した（監査） |
 | 🖥️ | WARN | `VM operation failed. user=[...], ..., message=[...]` | 操作が失敗した（監査） |
+| 🖥️ | WARN | `VM operation audit failed. user=[...], host=[...], vm=[...]` | 操作はしたが、履歴に記録できなかった |
 | 🤖 | INFO / WARN | `Privilege: machine=[...], elevated=[...]` / `Agent is not running as administrator.` | 起動時の権限 |
 | 🤖 | WARN | `Invalid API key. remoteIpAddress=[...]` | 間違った API キーで呼ばれた |
 | 🤖 | INFO / WARN | `VM operation succeeded.` / `VM operation failed.` | 操作の結果 |

@@ -157,7 +157,7 @@ HyperManager の画面が使う API です。**ログイン（Cookie）が必要
   "items": [
     {
       "id": 42,
-      "executedAt": "2026-10-31T10:15:30.123",
+      "executedAt": "2026-10-31T10:15:30.123+09:00",
       "userId": "admin",
       "hostName": "Host A",
       "vmId": "6F1B0B9E-3A55-4B79-9C63-2B4E5B8A0C11",

@@ -110,7 +110,7 @@ Agent（`HyperManager.Agent`）が Hyper-V から情報を取り出し、操作�
 |---|---|---|---|
 | 🧮 CPU 使用率 ① | `Win32_PerfFormattedData_Counters_HyperVHypervisorLogicalProcessor`（`Name = '_Total'`） | `PercentTotalRunTime` | 最優先。Hyper-V ホストの実際の負荷に近い値です |
 | 🧮 CPU 使用率 ② | `Win32_PerfFormattedData_PerfOS_Processor`（`Name = '_Total'`） | `PercentProcessorTime` | ① が取れないとき |
-| 🧮 CPU 使用率 ③ | `Win32_Processor` | `LoadPercentage` | ①② が取れないとき。すべて失敗すると 0% |
+| 🧮 CPU 使用率 ③ | `Win32_Processor` | `LoadPercentage` | ①② が取れないとき。すべて失敗するとメトリクスを省略 |
 | 🧠 メモリ | `Win32_OperatingSystem` | `TotalVisibleMemorySize` / `FreePhysicalMemory` | KB 単位。使用量 = 総量 − 空き |
 | 💽 ディスク | `Win32_LogicalDisk`（`DriveType = 3`） | `DeviceID` / `Size` / `FreeSpace` | ローカルの固定ディスクだけ |
 

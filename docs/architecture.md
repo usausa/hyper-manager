@@ -195,7 +195,7 @@ HyperManager は SQLite（`data.db`）を使います。起動時に `Assets/Dat
 | 列 | 型 | 内容 |
 |---|---|---|
 | `Id` | INTEGER | 主キー（新しい順の並びに使用） |
-| `ExecutedAt` | TEXT | 実行日時（ローカル時刻） |
+| `ExecutedAt` | TEXT | 実行日時（ローカル時刻、オフセット付き） |
 | `UserId` | TEXT | 実行ユーザー |
 | `HostName` | TEXT | ホストの表示名 |
 | `VmId` / `VmName` | TEXT | VM の ID（GUID）と名前 |

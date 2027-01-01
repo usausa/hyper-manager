@@ -1,5 +1,7 @@
 namespace HyperManager.Services;
 
+using System.Data.Common;
+
 using HyperManager.Accessors;
 using HyperManager.Infrastructure.Agents;
 
@@ -62,7 +64,16 @@ public sealed class OperationService
 
         // Audit
         var success = error is null;
-        await operationLogAccessor.InsertAsync(context.Now.DateTime, context.UserId, hostName, vm.Id, vm.Name, operation.ToString(), success, error);
+        string? warning = null;
+        try
+        {
+            await operationLogAccessor.InsertAsync(context.Now, context.UserId, hostName, vm.Id, vm.Name, operation.ToString(), success, error);
+        }
+        catch (DbException ex)
+        {
+            warning = "操作結果を履歴に記録できませんでした。";
+            log.WarnOperationAuditFailed(context.UserId, hostName, vm.Name, ex);
+        }
         if (success)
         {
             log.InfoOperationSucceeded(context.UserId, hostName, vm.Name, operation);
@@ -72,7 +83,7 @@ public sealed class OperationService
             log.WarnOperationFailed(context.UserId, hostName, vm.Name, operation, error);
         }
 
-        return new OperationResult(success, error);
+        return new OperationResult(success, error, warning);
     }
 
     //--------------------------------------------------------------------------------
@@ -81,13 +92,9 @@ public sealed class OperationService
 
     public async ValueTask<PagedResult<OperationLogEntity>> QueryHistoryPageAsync(string? keyword, int page, int size, CancellationToken cancellationToken = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(page);
-        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
-        var offset = (long)page * size;
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, Int32.MaxValue);
         var pattern = dialect.Match(keyword);
         var total = await operationLogAccessor.CountAsync(pattern, cancellationToken);
-        var items = await operationLogAccessor.QueryPageAsync(pattern, size, (int)offset, cancellationToken);
+        var items = await operationLogAccessor.QueryPageAsync(pattern, size, (long)page * size, cancellationToken);
         return new PagedResult<OperationLogEntity>(total, page, size, items);
     }
 

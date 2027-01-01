@@ -8,6 +8,8 @@ using HyperManager.Host.Application.Context;
 using HyperManager.Infrastructure.Agents;
 using HyperManager.Services;
 
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 public sealed class OperationTests : IClassFixture<TestApplicationFactory>
@@ -80,16 +82,17 @@ public sealed class OperationTests : IClassFixture<TestApplicationFactory>
     }
 
     [Theory]
-    [InlineData(21474836, 100, System.Net.HttpStatusCode.OK)]
-    [InlineData(21474837, 100, System.Net.HttpStatusCode.BadRequest)]
-    [InlineData(Int32.MaxValue, 20, System.Net.HttpStatusCode.BadRequest)]
-    public async Task HistoryValidatesOffset(int page, int size, System.Net.HttpStatusCode expected)
+    [InlineData(21474836, 100)]
+    [InlineData(21474837, 100)]
+    [InlineData(Int32.MaxValue, 20)]
+    public async Task HistoryReturnsNoItemsForLargeOffset(int page, int size)
     {
         var token = TestContext.Current.CancellationToken;
+        await ExecuteAsync(HostName, CreateVm(), VmOperation.Start);
         using var client = factory.CreateClient();
         await TestApplicationFactory.LoginAsync(client, token);
-        using var response = await client.GetAsync(new Uri($"/api/operations?page={page}&size={size}", UriKind.Relative), token);
-        Assert.Equal(expected, response.StatusCode);
+        var response = await client.GetFromJsonAsync<JsonObject>(new Uri($"/api/operations?page={page}&size={size}", UriKind.Relative), token);
+        Assert.Empty(response!["items"]!.AsArray());
     }
 
     [Fact]
@@ -110,6 +113,76 @@ public sealed class OperationTests : IClassFixture<TestApplicationFactory>
         Assert.Equal("text/csv", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("ExecutedAt", content, StringComparison.Ordinal);
         Assert.Contains(vm.Name, content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AuditFailurePreservesOperationResult()
+    {
+        var vm = new VmInfo("test-audit-id", "test-audit-vm", VmState.Off, null, null, null, "10.0");
+        await using var connection = new SqliteConnection(factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("Default"));
+        await connection.OpenAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "CREATE TRIGGER TestAuditFailure BEFORE INSERT ON OperationLog WHEN NEW.VmId = 'test-audit-id' BEGIN SELECT RAISE(ABORT, 'audit failed'); END;";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        try
+        {
+            var result = await ExecuteAsync(HostName, vm, VmOperation.Start).ConfigureAwait(true);
+            Assert.True(result.Success);
+            Assert.NotNull(result.Warning);
+            Assert.Contains(new ExecutedOperation(HostName, vm.Id, VmOperation.Start), factory.AgentClient.Executed);
+        }
+        finally
+        {
+            command.CommandText = "DROP TRIGGER TestAuditFailure";
+            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        }
+    }
+
+    [Fact]
+    public async Task ReaderAndOperationWriterCanOverlap()
+    {
+        var vm = CreateVm();
+        await using var reader = new SqliteConnection(factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("Default"));
+        await reader.OpenAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        await using var begin = reader.CreateCommand();
+        begin.CommandText = "BEGIN DEFERRED";
+        await begin.ExecuteNonQueryAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        await using var command = reader.CreateCommand();
+        command.CommandText = "SELECT Id FROM OperationLog";
+        await using var rows = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        await rows.ReadAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        var writer = Task.Run(() => ExecuteAsync(HostName, vm, VmOperation.Start), TestContext.Current.CancellationToken);
+        while (!writer.IsCompleted && !factory.AgentClient.Executed.Contains(new ExecutedOperation(HostName, vm.Id, VmOperation.Start)))
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken).ConfigureAwait(true);
+        }
+        await Task.Delay(250, TestContext.Current.CancellationToken).ConfigureAwait(true);
+        await rows.CloseAsync().ConfigureAwait(true);
+        begin.CommandText = "COMMIT";
+        await begin.ExecuteNonQueryAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        var result = await writer.ConfigureAwait(true);
+        Assert.True(result.Success);
+        Assert.Null(result.Warning);
+    }
+
+    [Fact]
+    public async Task OperationTimestampKeepsOffset()
+    {
+        var vm = CreateVm();
+        var service = factory.Services.GetRequiredService<OperationService>();
+        var provider = factory.Services.GetRequiredService<ApplicationServiceContextProvider>();
+        var timestamp = new DateTimeOffset(2030, 1, 2, 12, 34, 56, TimeSpan.FromHours(9));
+        using (provider.Begin(() => new ServiceContext(timestamp, UserId)))
+        {
+            Assert.True((await service.ExecuteAsync(HostName, vm, VmOperation.Start, TestContext.Current.CancellationToken).ConfigureAwait(true)).Success);
+        }
+        var item = Assert.Single(await QueryHistoryAsync(vm.Name).ConfigureAwait(true));
+        Assert.NotNull(item);
+        Assert.Equal("2030-01-02T12:34:56+09:00", (string?)item["executedAt"]);
+        var client = factory.CreateClient();
+        await TestApplicationFactory.LoginAsync(client, TestContext.Current.CancellationToken).ConfigureAwait(true);
+        var csv = await client.GetStringAsync(new Uri("/api/operations/csv", UriKind.Relative), TestContext.Current.CancellationToken).ConfigureAwait(true);
+        Assert.Contains("2030/01/02 12:34:56", csv, StringComparison.Ordinal);
     }
 
     //--------------------------------------------------------------------------------

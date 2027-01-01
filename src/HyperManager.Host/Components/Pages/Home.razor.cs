@@ -144,6 +144,11 @@ public sealed partial class Home
                 Snackbar.AddError(errorMessage);
             }
 
+            if (result.Warning is not null)
+            {
+                Snackbar.AddWarning(result.Warning);
+            }
+
             await MonitorService.RefreshAsync();
         }
         finally

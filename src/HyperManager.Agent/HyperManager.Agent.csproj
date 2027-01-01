@@ -26,7 +26,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="HyperManager.AgentTests" />
     <Content Update="appsettings.*.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
 </Project>

@@ -12,6 +12,8 @@ public sealed class AccountService
 
     private readonly ServiceContextProvider contextProvider;
 
+    private readonly byte[] dummyHash;
+
     public AccountService(
         AccountAccessor accountAccessor,
         IPasswordProvider passwordProvider,
@@ -20,6 +22,7 @@ public sealed class AccountService
         this.accountAccessor = accountAccessor;
         this.passwordProvider = passwordProvider;
         this.contextProvider = contextProvider;
+        dummyHash = passwordProvider.Generate("missing-account");
     }
 
     // Seed initial account
@@ -36,11 +39,7 @@ public sealed class AccountService
     public async ValueTask<AccountEntity?> AuthenticateAsync(string name, string password)
     {
         var account = await accountAccessor.QueryByNameAsync(name);
-        if (account is null)
-        {
-            return null;
-        }
-
-        return passwordProvider.Match(password, account.Password) ? account : null;
+        var matches = passwordProvider.Match(password, account?.Password ?? dummyHash);
+        return matches ? account : null;
     }
 }

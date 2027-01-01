@@ -26,7 +26,7 @@ public sealed class AgentClientOption : IValidatableObject
                 yield return new ValidationResult($"Name must be unique. name=[{host.Name}]", [nameof(Hosts)]);
             }
 
-            if ((host.Url is null) || !host.Url.IsAbsoluteUri || ((host.Url.Scheme != Uri.UriSchemeHttp) && (host.Url.Scheme != Uri.UriSchemeHttps)))
+            if ((host.Url is not { IsAbsoluteUri: true } url) || ((url.Scheme != Uri.UriSchemeHttp) && (url.Scheme != Uri.UriSchemeHttps)))
             {
                 yield return new ValidationResult($"Url must be an absolute http or https URL. name=[{host.Name}]", [nameof(Hosts)]);
             }

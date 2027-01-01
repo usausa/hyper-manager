@@ -28,9 +28,14 @@ public sealed class MonitorServiceTests
     {
         // Arrange
         var vm = new VmInfo("1", "vm-1", VmState.Running, 10, 1024, TimeSpan.FromMinutes(1), "10.0");
-        var client = new StubAgentClient();
-        client.Snapshots[HostA.Name] = () => new HostSnapshot(new HostInfo("PC-A", true), null, [vm]);
-        client.Snapshots[HostB.Name] = static () => throw new AgentException("unreachable");
+        var client = new StubAgentClient
+        {
+            Snapshots =
+            {
+                [HostA.Name] = () => new HostSnapshot(new HostInfo("PC-A", true), null, [vm]),
+                [HostB.Name] = static () => throw new AgentException("unreachable")
+            }
+        };
 
         using var service = new MonitorService(NullLogger<MonitorService>.Instance, TimeProvider.System, client, new AgentClientOption { Hosts = [HostA, HostB] });
         MonitorSnapshot? published = null;

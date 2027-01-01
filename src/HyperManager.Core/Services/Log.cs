@@ -14,4 +14,7 @@ internal static partial class Log
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "VM operation failed. user=[{user}], host=[{host}], vm=[{vm}], operation=[{operation}], message=[{message}]")]
     public static partial void WarnOperationFailed(this ILogger logger, string user, string host, string vm, VmOperation operation, string? message);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "VM operation audit failed. user=[{user}], host=[{host}], vm=[{vm}]")]
+    public static partial void WarnOperationAuditFailed(this ILogger logger, string user, string host, string vm, Exception exception);
 }
